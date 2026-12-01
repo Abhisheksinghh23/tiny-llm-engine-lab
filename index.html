@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tiny LLM Engine Lab</title>
+<meta name="description" content="A hand-written transformer inference engine running a 15M-parameter language model in your browser. Toggle the KV cache and int8 quantisation, and watch attention and next-token probabilities live.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div>
+    <h1>Tiny LLM Engine Lab</h1>
+    <p class="sub">A transformer inference engine written from scratch in TypeScript, running Karpathy's 15M-parameter <em>stories15M</em> model in your browser. Change how the engine works and watch what happens.</p>
+  </div>
+  <a class="gh" id="ghlink" href="https://github.com/Abhisheksinghh23/tiny-llm-engine-lab" target="_blank" rel="noopener">Source on GitHub</a>
+</header>
+
+<section id="loader" class="card">
+  <div id="loadmsg">Downloading model (60.8 MB, cached after the first visit)...</div>
+  <div class="bar"><div id="loadbar"></div></div>
+  <div id="loaderr" class="err" hidden></div>
+</section>
+
+<main id="app" hidden>
+  <section class="card controls">
+    <h2>Run</h2>
+    <label class="full">Prompt
+      <textarea id="prompt" rows="2" spellcheck="false">Once upon a time</textarea>
+    </label>
+    <div class="presets" id="presets"></div>
+    <div class="grid">
+      <label>New tokens <input id="maxnew" type="number" min="1" max="255" value="120"></label>
+      <label>Temperature <span class="val" id="tempv">0.0</span>
+        <input id="temp" type="range" min="0" max="1.5" step="0.05" value="0"></label>
+      <label>Top-k <span class="val" id="topkv">off</span>
+        <input id="topk" type="range" min="0" max="100" step="1" value="0"></label>
+      <label>Seed <span class="seedrow"><input id="seed" type="number" value="42"><button id="rnd" class="mini" type="button" title="Random seed">Shuffle</button></span></label>
+    </div>
+    <div class="toggles">
+      <label class="toggle"><input type="checkbox" id="kv" checked><span><b>KV cache</b><i>Reuse past keys and values. Off recomputes every position for every new token.</i></span></label>
+      <label class="toggle"><input type="checkbox" id="int8"><span><b>int8 weights</b><i>Group-quantised weights and activations (group size 32). Smaller, maybe faster, slightly different output.</i></span></label>
+      <label class="toggle"><input type="checkbox" id="step"><span><b>Step mode</b><i>Pause after every token. Inspect attention, then press Next.</i></span></label>
+    </div>
+    <div class="buttons">
+      <button id="go" class="primary">Generate</button>
+      <button id="nextbtn" disabled>Next token</button>
+      <button id="stop" disabled>Stop</button>
+      <span id="nocachewarn" class="warn" hidden>Cache off: every token re-runs the whole context, so it gets slower as the text grows.</span>
+    </div>
+    <div id="err" class="err" hidden></div>
+  </section>
+
+  <section class="card out">
+    <h2>Output</h2>
+    <div id="output" class="output" aria-live="polite"><span class="ph">Press Generate.</span></div>
+    <div class="stats">
+      <div><span id="s-tps">-</span><small>tokens/sec (run)</small></div>
+      <div><span id="s-last">-</span><small>last token, ms</small></div>
+      <div><span id="s-avg">-</span><small>avg ms/token</small></div>
+      <div><span id="s-n">0</span><small>tokens</small></div>
+      <div><span id="s-cfg">fp32</span><small>weights</small></div>
+    </div>
+    <h3>Per-token latency</h3>
+    <canvas id="lat" width="900" height="110"></canvas>
+  </section>
+
+  <section class="card probs">
+    <h2>Next-token probabilities</h2>
+    <p class="hint" id="probhint">The model's top 10 candidates for the token it just picked.</p>
+    <div id="probbars"></div>
+  </section>
+
+  <section class="card attn">
+    <h2>Attention</h2>
+    <p class="hint">Each cell is one head in one layer: how much the newest token looks at every earlier token. Click a cell to read it token by token.</p>
+    <div class="attwrap">
+      <div id="attgrid"></div>
+      <div class="attdetail">
+        <div id="attlabel" class="hint">Layer 1, head 1</div>
+        <div id="chips" class="chips"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card compare">
+    <h2>Run history</h2>
+    <p class="hint">Every run is logged. Flip a toggle, generate again, and compare rows.</p>
+    <div class="scroll"><table id="hist"><thead><tr><th>#</th><th>Weights</th><th>KV cache</th><th>Temp</th><th>Tokens</th><th>tok/s</th><th>ms/token</th><th>Prefill ms</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section class="card bench">
+    <h2>Benchmark</h2>
+    <p class="hint">Runs the same 32-token greedy generation under all four settings, then measures how far int8 drifts from fp32. Takes about 10 seconds. Numbers come from your device, not a published figure.</p>
+    <div class="buttons"><button id="benchgo">Run benchmark</button><span id="benchmsg" class="hint"></span></div>
+    <div class="scroll"><table id="benchtab" hidden><thead><tr><th>Weights</th><th>KV cache</th><th>tok/s</th><th>ms/token</th><th>Weights size</th><th>Same text as fp32?</th></tr></thead><tbody></tbody></table></div>
+    <div id="drift" class="drift" hidden></div>
+  </section>
+</main>
+
+<footer>
+  <p>Model: <a href="https://huggingface.co/karpathy/tinyllamas" target="_blank" rel="noopener">karpathy/tinyllamas stories15M</a> (MIT), checkpoint and tokenizer format from <a href="https://github.com/karpathy/llama2.c" target="_blank" rel="noopener">llama2.c</a> (MIT). The model writes simple children's stories; the point is the engine. Everything runs locally in your browser.</p>
+</footer>
+<script src="main.js"></script>
+</body>
+</html>
